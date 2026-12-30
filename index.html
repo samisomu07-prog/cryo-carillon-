@@ -296,8 +296,8 @@
 
       <!-- Level Complete Overlay -->
       <div class="overlay hidden" id="levelCompleteOverlay">
-        <div class="eyebrow">Sanctuary Harmonized</div>
-        <h1>Level Complete</h1>
+        <div class="eyebrow" id="lcEyebrow">Sanctuary Harmonized</div>
+        <h1 id="lcTitle">Level Complete</h1>
         <div class="stats-row">
           <div class="stat-card">
             <div class="stat-label">Level</div>
@@ -310,6 +310,14 @@
           <div class="stat-card">
             <div class="stat-label">Moves Left</div>
             <div class="stat-value" id="lcMoves">0</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-label">Chords</div>
+            <div class="stat-value" id="lcChords">0</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-label">Gates</div>
+            <div class="stat-value" id="lcGates">0</div>
           </div>
         </div>
         <div class="btn-row">
@@ -659,9 +667,13 @@
         nextLevelBtn: document.getElementById("nextLevelBtn"),
         restartFromLCBtn: document.getElementById("restartFromLCBtn"),
         retryBtn: document.getElementById("retryBtn"),
+        lcEyebrow: document.getElementById("lcEyebrow"),
+        lcTitle: document.getElementById("lcTitle"),
         lcLevel: document.getElementById("lcLevel"),
         lcScore: document.getElementById("lcScore"),
         lcMoves: document.getElementById("lcMoves"),
+        lcChords: document.getElementById("lcChords"),
+        lcGates: document.getElementById("lcGates"),
         finalScore: document.getElementById("finalScore"),
         finalBest: document.getElementById("finalBest"),
         finalTime: document.getElementById("finalTime"),
@@ -922,9 +934,16 @@
         ui.gameOverOverlay.classList.toggle("hidden", nextMode !== GAME_MODE.GAME_OVER);
 
         if (nextMode === GAME_MODE.LEVEL_COMPLETE) {
+          const isVictory = state.wave >= 3;
+          ui.lcEyebrow.textContent = isVictory ? "All Three Vaults Harmonized" : "Sanctuary Harmonized";
+          ui.lcTitle.textContent = isVictory ? "Victory!" : `Level ${state.wave} Complete`;
+          ui.nextLevelBtn.style.display = isVictory ? "none" : "inline-block";
+          ui.restartFromLCBtn.textContent = isVictory ? "Play Again" : "Restart";
           ui.lcLevel.textContent = String(state.wave);
           ui.lcScore.textContent = Math.floor(state.score).toLocaleString();
           ui.lcMoves.textContent = String(state.moves);
+          ui.lcChords.textContent = String(state.chordsCompleted);
+          ui.lcGates.textContent = String(state.chordsCompleted);
         }
 
         if (nextMode === GAME_MODE.GAME_OVER) {
