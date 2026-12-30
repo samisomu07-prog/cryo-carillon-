@@ -882,7 +882,11 @@
           return;
         }
         if ((code === "Enter" || code === "Space") && state.mode === GAME_MODE.LEVEL_COMPLETE) {
-          advanceNextLevel();
+          if (state.wave >= 3) {
+            startGame();
+          } else {
+            advanceNextLevel();
+          }
           return;
         }
         if (code === "Enter" && state.mode === GAME_MODE.GAME_OVER) {
@@ -1048,7 +1052,8 @@
       }
 
       function ringBell(bell) {
-        if (state.moves <= 0) return;
+        // Ignore bell strikes outside active gameplay or when out of moves
+        if (state.mode !== GAME_MODE.PLAYING || state.moves <= 0 || bell.cooldown > 0) return;
         state.moves = Math.max(0, state.moves - 1);
 
         bell.cooldown = BELL_COOLDOWN;
