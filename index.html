@@ -335,6 +335,8 @@
       const PULSE_COOLDOWN = 0.52;
       const HEARTH_RADIUS = 38;
       const VAULT_WALL_THICKNESS = 40;
+      const INITIAL_MOVES = 18;
+      const CHORD_MOVE_REFUND = 6;
       const FROST_FRACTURES = [
         { x: 168, y: 132, r: 42 },
         { x: 762, y: 158, r: 44 },
@@ -639,9 +641,16 @@
         chosen.glow = 0.65;
         chosen.swing = 0.35;
 
+        // Consume 1 move for a valid tuning action
+        state.moves = Math.max(0, state.moves - 1);
+
         audio.unlock();
         audio.playBell(chosen.freq, chosen.isTuned ? 0.6 : 0.35);
         spawnParticles(chosen.x, chosen.y, chosen.isTuned ? "#6ee7b7" : chosen.color, chosen.isTuned ? 12 : 6, 35, 110);
+
+        if (state.moves <= 0) {
+          setMode(GAME_MODE.GAME_OVER);
+        }
       }
 
       function createInitialState(mode = GAME_MODE.TITLE) {
@@ -654,6 +663,8 @@
           wave: 1,
           warmth: 100,
           maxWarmth: 100,
+          moves: INITIAL_MOVES,
+          maxMoves: INITIAL_MOVES,
           combo: 0,
           comboTimer: 0,
           lastBellIndex: -1,
@@ -865,6 +876,9 @@
       }
 
       function ringBell(bell) {
+        if (state.moves <= 0) return;
+        state.moves = Math.max(0, state.moves - 1);
+
         bell.cooldown = BELL_COOLDOWN;
         bell.ready = false;
         bell.ringCount += 1;
@@ -906,7 +920,8 @@
             state.chordsCompleted += 1;
             state.score += 150;
             state.warmth = clamp(state.warmth + 20, 0, state.maxWarmth);
-            state.chordFeedback = { text: `HARMONIC CHORD! +150 · GATES OPEN`, color: "#6ee7b7", timer: 2.4 };
+            state.moves = Math.min(state.maxMoves, state.moves + CHORD_MOVE_REFUND);
+            state.chordFeedback = { text: `HARMONIC CHORD! +${CHORD_MOVE_REFUND} MOVES`, color: "#6ee7b7", timer: 2.4 };
             state.gatesOpen = true;
             state.gateOpenTimer = 10.0;
             state.waves.push({
@@ -932,6 +947,10 @@
           state.chordFeedback = { text: `WRONG NOTE (${bell.label}) — RESET`, color: "#fb7185", timer: 1.4 };
           addShake(0.16, 4);
           audio.playChordFail();
+        }
+
+        if (state.moves <= 0) {
+          setMode(GAME_MODE.GAME_OVER);
         }
       }
 
@@ -2115,6 +2134,13 @@
         }
         ctx.fillStyle = fillGrad;
         ctx.fillRect(barX + 2, barY + 2, Math.max(0, (barW - 4) * ratio), barH - 4);
+
+        // Move Budget indicator beneath the warmth bar
+        ctx.textAlign = "left";
+        ctx.textBaseline = "top";
+        ctx.font = "700 12px 'Segoe UI', system-ui, sans-serif";
+        ctx.fillStyle = state.moves <= 3 ? "#fb7185" : state.moves <= 6 ? "#fbbf24" : "#bae6fd";
+        ctx.fillText(`MOVES: ${state.moves} / ${state.maxMoves}`, barX, barY + barH + 7);
 
         // Score & combo (top-right)
         ctx.textAlign = "right";
