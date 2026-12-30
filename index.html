@@ -243,7 +243,7 @@
         </p>
         <div class="controls-grid">
           <span class="control-pill"><kbd>WASD</kbd> / <kbd>Arrows</kbd> Move</span>
-          <span class="control-pill"><kbd>Space</kbd> / <kbd>Click</kbd> Strike Bell or Chime</span>
+          <span class="control-pill"><kbd>E</kbd> / <kbd>Space</kbd> / <kbd>Click</kbd> Strike Bell</span>
           <span class="control-pill"><kbd>P</kbd> Pause</span>
           <span class="control-pill"><kbd>M</kbd> Mute</span>
         </div>
@@ -663,7 +663,7 @@
 
         input.keys.add(code);
 
-        if (code === "Space" && state.mode === GAME_MODE.PLAYING) {
+        if ((code === "Space" || code === "KeyE") && state.mode === GAME_MODE.PLAYING) {
           audio.unlock();
           triggerPlayerStrike();
         }
@@ -1529,13 +1529,29 @@
           ctx.save();
           ctx.translate(bell.x, bell.y);
 
-          // Highlight ring when player is in strike range
+          // Highlight ring & [E] interaction indicator when player is in strike range
           if (inRange) {
             ctx.strokeStyle = bell.color;
             ctx.lineWidth = 2.6;
             ctx.beginPath();
             ctx.arc(0, 0, BELL_RADIUS + 9 + Math.sin(state.time * 10) * 2, 0, Math.PI * 2);
             ctx.stroke();
+
+            // Floating [E] prompt badge above the bell
+            const bobY = -BELL_RADIUS - 22 + Math.sin(state.time * 7) * 2.5;
+            ctx.fillStyle = "rgba(9, 20, 38, 0.92)";
+            ctx.strokeStyle = bell.color;
+            ctx.lineWidth = 1.6;
+            ctx.beginPath();
+            ctx.roundRect(-22, bobY - 10, 44, 20, 6);
+            ctx.fill();
+            ctx.stroke();
+
+            ctx.fillStyle = "#f8fafc";
+            ctx.font = "700 11px 'Segoe UI', system-ui, sans-serif";
+            ctx.textAlign = "center";
+            ctx.textBaseline = "middle";
+            ctx.fillText("E / Click", 0, bobY);
           }
 
           // Bell colored glow
@@ -1550,8 +1566,22 @@
             ctx.fill();
           }
 
+          // Visual vibration effect when struck
+          if (bell.swing > 0.02) {
+            const vibX = Math.sin(state.time * 95) * bell.swing * 3.5;
+            const vibY = Math.cos(state.time * 82) * bell.swing * 2.0;
+            ctx.translate(vibX, vibY);
+
+            // Double vibration echo rings around the bell
+            ctx.strokeStyle = `rgba(${bell.glowRgb}, ${bell.swing * 0.7})`;
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.arc(0, 0, BELL_RADIUS + 6 + (1 - bell.swing) * 16, 0, Math.PI * 2);
+            ctx.stroke();
+          }
+
           // Slight ringing sway
-          const rot = Math.sin(state.time * 28) * bell.swing * 0.18;
+          const rot = Math.sin(state.time * 32) * bell.swing * 0.22;
           ctx.rotate(rot);
 
           // Bell housing with unique tint
