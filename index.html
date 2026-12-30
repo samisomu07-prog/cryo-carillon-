@@ -318,6 +318,7 @@
       const STRIKE_RANGE = 68;
       const PULSE_COOLDOWN = 0.52;
       const HEARTH_RADIUS = 38;
+      const VAULT_WALL_THICKNESS = 40;
       const STORAGE_KEY_BEST = "cryo_carillon_best_score_v1";
 
       const GAME_MODE = {
@@ -892,8 +893,9 @@
 
         p.vx = moveX * PLAYER_SPEED;
         p.vy = moveY * PLAYER_SPEED;
-        p.x = clamp(p.x + p.vx * dt, 26, LOGICAL_WIDTH - 26);
-        p.y = clamp(p.y + p.vy * dt, 26, LOGICAL_HEIGHT - 26);
+        const minBound = VAULT_WALL_THICKNESS + PLAYER_RADIUS + 4;
+        p.x = clamp(p.x + p.vx * dt, minBound, LOGICAL_WIDTH - minBound);
+        p.y = clamp(p.y + p.vy * dt, minBound, LOGICAL_HEIGHT - minBound);
         p.pulseCooldown = Math.max(0, p.pulseCooldown - dt);
         p.hurtFlash = Math.max(0, p.hurtFlash - dt * 3);
 
@@ -1034,6 +1036,306 @@
       /* ================================================================
          9. RENDERER
          ================================================================ */
+      function drawFloorTiles() {
+        const tileSize = 60;
+        const innerLeft = VAULT_WALL_THICKNESS;
+        const innerTop = VAULT_WALL_THICKNESS;
+        const innerRight = LOGICAL_WIDTH - VAULT_WALL_THICKNESS;
+        const innerBottom = LOGICAL_HEIGHT - VAULT_WALL_THICKNESS;
+
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(innerLeft, innerTop, innerRight - innerLeft, innerBottom - innerTop);
+        ctx.clip();
+
+        // Subtle icy tile grid
+        for (let y = innerTop; y < innerBottom; y += tileSize) {
+          for (let x = innerLeft; x < innerRight; x += tileSize) {
+            const checker = ((Math.floor(x / tileSize) + Math.floor(y / tileSize)) % 2) === 0;
+            ctx.fillStyle = checker ? "rgba(18, 48, 82, 0.34)" : "rgba(12, 34, 60, 0.28)";
+            ctx.fillRect(x, y, tileSize, tileSize);
+
+            // Tile bevel highlight
+            ctx.strokeStyle = "rgba(125, 211, 252, 0.08)";
+            ctx.lineWidth = 1;
+            ctx.strokeRect(x + 0.5, y + 0.5, tileSize - 1, tileSize - 1);
+          }
+        }
+
+        // Diagonal icy sheen across the vault floor
+        const sheen = ctx.createLinearGradient(innerLeft, innerTop, innerRight, innerBottom);
+        sheen.addColorStop(0, "rgba(186, 230, 253, 0.08)");
+        sheen.addColorStop(0.32, "rgba(56, 189, 248, 0.02)");
+        sheen.addColorStop(0.55, "rgba(224, 242, 254, 0.07)");
+        sheen.addColorStop(1, "rgba(14, 116, 144, 0.03)");
+        ctx.fillStyle = sheen;
+        ctx.fillRect(innerLeft, innerTop, innerRight - innerLeft, innerBottom - innerTop);
+
+        // Recessed hairline ice cracks
+        ctx.strokeStyle = "rgba(186, 230, 253, 0.12)";
+        ctx.lineWidth = 1.1;
+        const cracks = [
+          [[120, 110], [158, 134], [190, 126], [218, 152]],
+          [[790, 120], [748, 146], [762, 180], [728, 198]],
+          [[142, 470], [188, 444], [216, 462]],
+          [[810, 488], [766, 458], [742, 476], [708, 452]]
+        ];
+        for (const path of cracks) {
+          ctx.beginPath();
+          ctx.moveTo(path[0][0], path[0][1]);
+          for (let i = 1; i < path.length; i++) {
+            ctx.lineTo(path[i][0], path[i][1]);
+          }
+          ctx.stroke();
+        }
+
+        ctx.restore();
+      }
+
+      function drawSafeWalkways() {
+        ctx.save();
+        ctx.translate(CENTER_X, CENTER_Y);
+
+        // Wide circular safe walking ring connecting the 6 bell platforms
+        ctx.strokeStyle = "rgba(16, 45, 76, 0.85)";
+        ctx.lineWidth = 46;
+        ctx.beginPath();
+        ctx.arc(0, 0, BELL_ORBIT_RADIUS, 0, Math.PI * 2);
+        ctx.stroke();
+
+        // Glowing blue inner & outer curb lighting on the walkway
+        ctx.strokeStyle = "rgba(56, 189, 248, 0.34)";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(0, 0, BELL_ORBIT_RADIUS - 23, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(0, 0, BELL_ORBIT_RADIUS + 23, 0, Math.PI * 2);
+        ctx.stroke();
+
+        // Radial walkway spokes from central hearth to each bell platform
+        for (let i = 0; i < BELL_COUNT; i++) {
+          const a = -Math.PI / 2 + (i * Math.PI * 2) / BELL_COUNT;
+          ctx.save();
+          ctx.rotate(a);
+
+          // Bridge deck
+          ctx.fillStyle = "rgba(18, 48, 82, 0.88)";
+          ctx.fillRect(42, -16, BELL_ORBIT_RADIUS - 42, 32);
+
+          // Side glow rails
+          ctx.strokeStyle = "rgba(56, 189, 248, 0.36)";
+          ctx.lineWidth = 1.6;
+          ctx.beginPath();
+          ctx.moveTo(44, -16);
+          ctx.lineTo(BELL_ORBIT_RADIUS - 26, -16);
+          ctx.moveTo(44, 16);
+          ctx.lineTo(BELL_ORBIT_RADIUS - 26, 16);
+          ctx.stroke();
+
+          // Subtle walkway chevron strips
+          ctx.strokeStyle = "rgba(186, 230, 253, 0.14)";
+          ctx.lineWidth = 1.2;
+          for (let rx = 74; rx < BELL_ORBIT_RADIUS - 40; rx += 28) {
+            ctx.beginPath();
+            ctx.moveTo(rx, -9);
+            ctx.lineTo(rx + 6, 0);
+            ctx.lineTo(rx, 9);
+            ctx.stroke();
+          }
+
+          ctx.restore();
+        }
+
+        // Inner hearth plaza apron
+        ctx.fillStyle = "rgba(15, 38, 66, 0.9)";
+        ctx.beginPath();
+        ctx.arc(0, 0, 68, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = "rgba(56, 189, 248, 0.32)";
+        ctx.lineWidth = 2;
+        ctx.stroke();
+
+        ctx.restore();
+      }
+
+      function drawBellPlatforms() {
+        for (const bell of state.bells) {
+          ctx.save();
+          ctx.translate(bell.x, bell.y);
+
+          // Outer shadow on ice
+          ctx.fillStyle = "rgba(2, 8, 18, 0.55)";
+          ctx.beginPath();
+          ctx.arc(0, 4, 38, 0, Math.PI * 2);
+          ctx.fill();
+
+          // Octagonal raised cryo-steel pedestal
+          const r = 36;
+          ctx.beginPath();
+          for (let i = 0; i < 8; i++) {
+            const a = Math.PI / 8 + (i * Math.PI * 2) / 8;
+            const px = Math.cos(a) * r;
+            const py = Math.sin(a) * r;
+            if (i === 0) ctx.moveTo(px, py);
+            else ctx.lineTo(px, py);
+          }
+          ctx.closePath();
+
+          const platGrad = ctx.createRadialGradient(0, -6, 6, 0, 0, r);
+          platGrad.addColorStop(0, "#1e4b73");
+          platGrad.addColorStop(1, "#0d2540");
+          ctx.fillStyle = platGrad;
+          ctx.fill();
+
+          ctx.strokeStyle = bell.cooldown <= 0 ? "rgba(125, 211, 252, 0.6)" : "rgba(56, 189, 248, 0.2)";
+          ctx.lineWidth = 2;
+          ctx.stroke();
+
+          ctx.restore();
+        }
+      }
+
+      function drawAcousticGates() {
+        const gatePulse = 0.5 + 0.5 * Math.sin(state.time * 2.8);
+        for (let i = 0; i < BELL_COUNT; i++) {
+          const a = -Math.PI / 2 + ((i + 0.5) * Math.PI * 2) / BELL_COUNT;
+          const gateDist = BELL_ORBIT_RADIUS;
+          const gx = CENTER_X + Math.cos(a) * gateDist;
+          const gy = CENTER_Y + Math.sin(a) * gateDist;
+
+          ctx.save();
+          ctx.translate(gx, gy);
+          ctx.rotate(a + Math.PI / 2);
+
+          // Translucent acoustic energy ribbon between pylons
+          const ribbonGrad = ctx.createLinearGradient(-28, 0, 28, 0);
+          ribbonGrad.addColorStop(0, "rgba(56, 189, 248, 0.05)");
+          ribbonGrad.addColorStop(0.5, `rgba(103, 232, 249, ${0.22 + gatePulse * 0.16})`);
+          ribbonGrad.addColorStop(1, "rgba(56, 189, 248, 0.05)");
+          ctx.fillStyle = ribbonGrad;
+          ctx.fillRect(-26, -3, 52, 6);
+
+          // Acoustic wave guide lines
+          ctx.strokeStyle = `rgba(186, 230, 253, ${0.28 + gatePulse * 0.2})`;
+          ctx.lineWidth = 1.2;
+          ctx.beginPath();
+          ctx.moveTo(-22, -6);
+          ctx.lineTo(22, -6);
+          ctx.moveTo(-22, 6);
+          ctx.lineTo(22, 6);
+          ctx.stroke();
+
+          // Left & right pylon anchors
+          for (const px of [-26, 26]) {
+            ctx.fillStyle = "#123254";
+            ctx.strokeStyle = "#7dd3fc";
+            ctx.lineWidth = 1.5;
+            ctx.beginPath();
+            ctx.arc(px, 0, 5.5, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+
+            ctx.fillStyle = "#e0f2fe";
+            ctx.beginPath();
+            ctx.arc(px, 0, 2, 0, Math.PI * 2);
+            ctx.fill();
+          }
+
+          ctx.restore();
+        }
+      }
+
+      function drawVaultWalls() {
+        const w = VAULT_WALL_THICKNESS;
+
+        // Outer cryogenic wall frame
+        ctx.fillStyle = "#081426";
+        ctx.fillRect(0, 0, LOGICAL_WIDTH, w);
+        ctx.fillRect(0, LOGICAL_HEIGHT - w, LOGICAL_WIDTH, w);
+        ctx.fillRect(0, 0, w, LOGICAL_HEIGHT);
+        ctx.fillRect(LOGICAL_WIDTH - w, 0, w, LOGICAL_HEIGHT);
+
+        // Metallic cryo-wall paneling bevel
+        ctx.strokeStyle = "rgba(56, 189, 248, 0.35)";
+        ctx.lineWidth = 2;
+        ctx.strokeRect(w, w, LOGICAL_WIDTH - w * 2, LOGICAL_HEIGHT - w * 2);
+
+        // Glowing blue recessed perimeter light strip
+        ctx.strokeStyle = "rgba(103, 232, 249, 0.55)";
+        ctx.lineWidth = 3;
+        ctx.strokeRect(w - 7, w - 7, LOGICAL_WIDTH - (w - 7) * 2, LOGICAL_HEIGHT - (w - 7) * 2);
+
+        // Wall pipe conduits & rivets
+        ctx.fillStyle = "#16385c";
+        ctx.fillRect(20, 12, LOGICAL_WIDTH - 40, 8);
+        ctx.fillRect(20, LOGICAL_HEIGHT - 20, LOGICAL_WIDTH - 40, 8);
+        ctx.fillRect(12, 20, 8, LOGICAL_HEIGHT - 40);
+        ctx.fillRect(LOGICAL_WIDTH - 20, 20, 8, LOGICAL_HEIGHT - 40);
+
+        // Hanging top icicles along inner north wall
+        ctx.fillStyle = "rgba(186, 230, 253, 0.55)";
+        const topIcicles = [95, 165, 250, 340, 445, 515, 620, 710, 795, 865];
+        for (let i = 0; i < topIcicles.length; i++) {
+          const ix = topIcicles[i];
+          const len = 10 + ((i * 7) % 14);
+          ctx.beginPath();
+          ctx.moveTo(ix - 5, w);
+          ctx.lineTo(ix + 5, w);
+          ctx.lineTo(ix, w + len);
+          ctx.closePath();
+          ctx.fill();
+        }
+      }
+
+      function drawFrostDecorations() {
+        const corners = [
+          { x: VAULT_WALL_THICKNESS + 4, y: VAULT_WALL_THICKNESS + 4, rot: Math.PI / 4 },
+          { x: LOGICAL_WIDTH - VAULT_WALL_THICKNESS - 4, y: VAULT_WALL_THICKNESS + 4, rot: (3 * Math.PI) / 4 },
+          { x: LOGICAL_WIDTH - VAULT_WALL_THICKNESS - 4, y: LOGICAL_HEIGHT - VAULT_WALL_THICKNESS - 4, rot: (-3 * Math.PI) / 4 },
+          { x: VAULT_WALL_THICKNESS + 4, y: LOGICAL_HEIGHT - VAULT_WALL_THICKNESS - 4, rot: -Math.PI / 4 }
+        ];
+
+        for (const c of corners) {
+          ctx.save();
+          ctx.translate(c.x, c.y);
+
+          // Glowing blue corner cryo-vent light
+          const glow = ctx.createRadialGradient(0, 0, 2, 0, 0, 92);
+          glow.addColorStop(0, "rgba(56, 189, 248, 0.28)");
+          glow.addColorStop(1, "rgba(56, 189, 248, 0)");
+          ctx.fillStyle = glow;
+          ctx.beginPath();
+          ctx.arc(0, 0, 92, 0, Math.PI * 2);
+          ctx.fill();
+
+          // Cluster of frost crystals
+          ctx.rotate(c.rot);
+          const shards = [
+            { angle: -0.45, len: 34, w: 6 },
+            { angle: 0.0, len: 46, w: 8 },
+            { angle: 0.45, len: 30, w: 5.5 }
+          ];
+          for (const s of shards) {
+            ctx.save();
+            ctx.rotate(s.angle);
+            ctx.fillStyle = "rgba(186, 230, 253, 0.58)";
+            ctx.strokeStyle = "rgba(56, 189, 248, 0.7)";
+            ctx.lineWidth = 1;
+            ctx.beginPath();
+            ctx.moveTo(0, -s.w);
+            ctx.lineTo(s.len, 0);
+            ctx.lineTo(0, s.w);
+            ctx.closePath();
+            ctx.fill();
+            ctx.stroke();
+            ctx.restore();
+          }
+
+          ctx.restore();
+        }
+      }
+
       function drawBackground() {
         const bgGrad = ctx.createRadialGradient(
           CENTER_X,
@@ -1049,34 +1351,12 @@
         ctx.fillStyle = bgGrad;
         ctx.fillRect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
 
-        // Subtle sanctuary stone ring geometry
-        ctx.save();
-        ctx.translate(CENTER_X, CENTER_Y);
-        ctx.strokeStyle = "rgba(125, 211, 252, 0.14)";
-        ctx.lineWidth = 1.5;
-
-        ctx.beginPath();
-        ctx.arc(0, 0, BELL_ORBIT_RADIUS, 0, Math.PI * 2);
-        ctx.stroke();
-
-        ctx.strokeStyle = "rgba(125, 211, 252, 0.08)";
-        ctx.beginPath();
-        ctx.arc(0, 0, BELL_ORBIT_RADIUS + 56, 0, Math.PI * 2);
-        ctx.stroke();
-
-        ctx.beginPath();
-        ctx.arc(0, 0, BELL_ORBIT_RADIUS - 72, 0, Math.PI * 2);
-        ctx.stroke();
-
-        // Radial compass spokes linking the bells
-        for (let i = 0; i < BELL_COUNT; i++) {
-          const a = -Math.PI / 2 + (i * Math.PI * 2) / BELL_COUNT;
-          ctx.beginPath();
-          ctx.moveTo(Math.cos(a) * 52, Math.sin(a) * 52);
-          ctx.lineTo(Math.cos(a) * BELL_ORBIT_RADIUS, Math.sin(a) * BELL_ORBIT_RADIUS);
-          ctx.stroke();
-        }
-        ctx.restore();
+        drawFloorTiles();
+        drawSafeWalkways();
+        drawAcousticGates();
+        drawBellPlatforms();
+        drawVaultWalls();
+        drawFrostDecorations();
       }
 
       function drawHearth() {
