@@ -319,6 +319,12 @@
       const PULSE_COOLDOWN = 0.52;
       const HEARTH_RADIUS = 38;
       const VAULT_WALL_THICKNESS = 40;
+      const FROST_FRACTURES = [
+        { x: 168, y: 132, r: 42 },
+        { x: 762, y: 158, r: 44 },
+        { x: 184, y: 458, r: 40 },
+        { x: 758, y: 468, r: 42 }
+      ];
       const STORAGE_KEY_BEST = "cryo_carillon_best_score_v1";
 
       const GAME_MODE = {
@@ -913,11 +919,64 @@
           }
         }
 
-        p.vx = moveX * PLAYER_SPEED;
-        p.vy = moveY * PLAYER_SPEED;
+        // Check if standing in a frost fracture zone
+        let inFracture = false;
+        for (const z of FROST_FRACTURES) {
+          if (dist(p.x, p.y, z.x, z.y) < z.r + PLAYER_RADIUS * 0.4) {
+            inFracture = true;
+            break;
+          }
+        }
+        const moveSpeed = inFracture ? PLAYER_SPEED * 0.62 : PLAYER_SPEED;
+        if (inFracture) {
+          state.warmth = Math.max(0, state.warmth - 4.5 * dt);
+        }
+
+        p.vx = moveX * moveSpeed;
+        p.vy = moveY * moveSpeed;
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+
+        // Helper for smooth sliding circle-vs-circle collision
+        function pushOutOfCircle(cx, cy, cr) {
+          const dx = p.x - cx;
+          const dy = p.y - cy;
+          const d = Math.hypot(dx, dy);
+          const minDist = PLAYER_RADIUS + cr;
+          if (d < minDist) {
+            if (d > 0.0001) {
+              const push = minDist - d;
+              p.x += (dx / d) * push;
+              p.y += (dy / d) * push;
+            } else {
+              p.y += minDist;
+            }
+          }
+        }
+
+        // Solid collisions: central hearth
+        pushOutOfCircle(CENTER_X, CENTER_Y, HEARTH_RADIUS);
+
+        // Solid collisions: bell housings on platforms
+        for (const bell of state.bells) {
+          pushOutOfCircle(bell.x, bell.y, BELL_RADIUS);
+        }
+
+        // Solid collisions: acoustic gate pylon anchors
+        for (let i = 0; i < BELL_COUNT; i++) {
+          const a = -Math.PI / 2 + ((i + 0.5) * Math.PI * 2) / BELL_COUNT;
+          const gx = CENTER_X + Math.cos(a) * BELL_ORBIT_RADIUS;
+          const gy = CENTER_Y + Math.sin(a) * BELL_ORBIT_RADIUS;
+          const tx = Math.cos(a + Math.PI / 2);
+          const ty = Math.sin(a + Math.PI / 2);
+          pushOutOfCircle(gx - tx * 26, gy - ty * 26, 6);
+          pushOutOfCircle(gx + tx * 26, gy + ty * 26, 6);
+        }
+
+        // Vault wall boundary restrictions (all four sides)
         const minBound = VAULT_WALL_THICKNESS + PLAYER_RADIUS + 4;
-        p.x = clamp(p.x + p.vx * dt, minBound, LOGICAL_WIDTH - minBound);
-        p.y = clamp(p.y + p.vy * dt, minBound, LOGICAL_HEIGHT - minBound);
+        p.x = clamp(p.x, minBound, LOGICAL_WIDTH - minBound);
+        p.y = clamp(p.y, minBound, LOGICAL_HEIGHT - minBound);
         p.pulseCooldown = Math.max(0, p.pulseCooldown - dt);
         p.hurtFlash = Math.max(0, p.hurtFlash - dt * 3);
 
@@ -1092,6 +1151,26 @@
         sheen.addColorStop(1, "rgba(14, 116, 144, 0.03)");
         ctx.fillStyle = sheen;
         ctx.fillRect(innerLeft, innerTop, innerRight - innerLeft, innerBottom - innerTop);
+
+        // Frost fracture hazard zones
+        for (const z of FROST_FRACTURES) {
+          const fg = ctx.createRadialGradient(z.x, z.y, 4, z.x, z.y, z.r);
+          fg.addColorStop(0, "rgba(56, 189, 248, 0.22)");
+          fg.addColorStop(0.7, "rgba(14, 116, 144, 0.14)");
+          fg.addColorStop(1, "rgba(14, 116, 144, 0)");
+          ctx.fillStyle = fg;
+          ctx.beginPath();
+          ctx.arc(z.x, z.y, z.r, 0, Math.PI * 2);
+          ctx.fill();
+
+          ctx.strokeStyle = "rgba(125, 211, 252, 0.28)";
+          ctx.lineWidth = 1.2;
+          ctx.setLineDash([5, 5]);
+          ctx.beginPath();
+          ctx.arc(z.x, z.y, z.r - 3, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.setLineDash([]);
+        }
 
         // Recessed hairline ice cracks
         ctx.strokeStyle = "rgba(186, 230, 253, 0.12)";
