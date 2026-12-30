@@ -338,11 +338,19 @@
       const INITIAL_MOVES = 18;
       const CHORD_MOVE_REFUND = 6;
       const FROST_FRACTURES = [
-        { x: 168, y: 132, r: 42 },
-        { x: 762, y: 158, r: 44 },
-        { x: 184, y: 458, r: 40 },
-        { x: 758, y: 468, r: 42 }
+        { x: 168, y: 132, r: 42, phaseOffset: 0.0 },
+        { x: 762, y: 158, r: 44, phaseOffset: 2.5 },
+        { x: 184, y: 458, r: 40, phaseOffset: 5.0 },
+        { x: 758, y: 468, r: 42, phaseOffset: 7.5 }
       ];
+      const FRACTURE_CYCLE = 10.0; // 4s safe, 2.5s warning countdown, 3.5s active
+
+      function getFractureState(z, time) {
+        const t = (time + z.phaseOffset) % FRACTURE_CYCLE;
+        if (t < 4.0) return { phase: "safe", countdown: 0 };
+        if (t < 6.5) return { phase: "warning", countdown: Math.ceil(6.5 - t) };
+        return { phase: "active", countdown: 0 };
+      }
       const STORAGE_KEY_BEST = "cryo_carillon_best_score_v1";
 
       const GAME_MODE = {
@@ -1094,10 +1102,11 @@
           }
         }
 
-        // Check if standing in a frost fracture zone
+        // Check if standing in an ACTIVE frost fracture zone
         let inFracture = false;
         for (const z of FROST_FRACTURES) {
-          if (dist(p.x, p.y, z.x, z.y) < z.r + PLAYER_RADIUS * 0.4) {
+          const fs = getFractureState(z, state.time);
+          if (fs.phase === "active" && dist(p.x, p.y, z.x, z.y) < z.r + PLAYER_RADIUS * 0.4) {
             inFracture = true;
             break;
           }
@@ -1105,9 +1114,9 @@
         state.inFracture = inFracture;
         const moveSpeed = inFracture ? PLAYER_SPEED * 0.58 : PLAYER_SPEED;
         if (inFracture) {
-          state.warmth = Math.max(0, state.warmth - 6.0 * dt);
+          state.warmth = Math.max(0, state.warmth - 7.5 * dt);
           if (Math.random() < 0.25) {
-            spawnParticles(p.x, p.y + 8, "#bae6fd", 1, 20, 55);
+            spawnParticles(p.x, p.y + 8, "#fda4af", 1, 20, 55);
           }
         }
 
@@ -1337,27 +1346,40 @@
         ctx.fillStyle = sheen;
         ctx.fillRect(innerLeft, innerTop, innerRight - innerLeft, innerBottom - innerTop);
 
-        // Frost fracture hazard zones with branching cracks & warning indicators
-        const fPulse = 0.5 + 0.5 * Math.sin(state.time * 5.2);
+        // Cycling frost fracture hazard zones with countdown warning indicators
+        const fPulse = 0.5 + 0.5 * Math.sin(state.time * 6.0);
         for (let zi = 0; zi < FROST_FRACTURES.length; zi++) {
           const z = FROST_FRACTURES[zi];
-          const playerNear = dist(state.player.x, state.player.y, z.x, z.y) < z.r + 48;
-          const playerInside = dist(state.player.x, state.player.y, z.x, z.y) < z.r + PLAYER_RADIUS * 0.4;
+          const fs = getFractureState(z, state.time);
+          const isActive = fs.phase === "active";
+          const isWarn = fs.phase === "warning";
 
           const fg = ctx.createRadialGradient(z.x, z.y, 4, z.x, z.y, z.r);
-          fg.addColorStop(0, playerInside ? "rgba(251, 113, 133, 0.34)" : "rgba(56, 189, 248, 0.28)");
-          fg.addColorStop(0.7, playerInside ? "rgba(225, 29, 72, 0.16)" : "rgba(14, 116, 144, 0.16)");
-          fg.addColorStop(1, "rgba(14, 116, 144, 0)");
+          if (isActive) {
+            fg.addColorStop(0, "rgba(251, 113, 133, 0.36)");
+            fg.addColorStop(0.7, "rgba(225, 29, 72, 0.18)");
+            fg.addColorStop(1, "rgba(225, 29, 72, 0)");
+          } else if (isWarn) {
+            fg.addColorStop(0, `rgba(251, 191, 36, ${0.22 + fPulse * 0.16})`);
+            fg.addColorStop(0.7, "rgba(245, 158, 11, 0.12)");
+            fg.addColorStop(1, "rgba(245, 158, 11, 0)");
+          } else {
+            fg.addColorStop(0, "rgba(56, 189, 248, 0.14)");
+            fg.addColorStop(0.7, "rgba(14, 116, 144, 0.08)");
+            fg.addColorStop(1, "rgba(14, 116, 144, 0)");
+          }
           ctx.fillStyle = fg;
           ctx.beginPath();
           ctx.arc(z.x, z.y, z.r, 0, Math.PI * 2);
           ctx.fill();
 
-          // Dashed warning perimeter ring
-          ctx.strokeStyle = playerInside
-            ? `rgba(251, 113, 133, ${0.65 + fPulse * 0.3})`
-            : `rgba(125, 211, 252, ${0.32 + fPulse * 0.18})`;
-          ctx.lineWidth = playerInside ? 2.2 : 1.4;
+          // Dashed cycle perimeter ring
+          ctx.strokeStyle = isActive
+            ? `rgba(251, 113, 133, ${0.7 + fPulse * 0.3})`
+            : isWarn
+              ? `rgba(251, 191, 36, ${0.55 + fPulse * 0.4})`
+              : "rgba(125, 211, 252, 0.25)";
+          ctx.lineWidth = isActive ? 2.4 : isWarn ? 2.0 : 1.2;
           ctx.setLineDash([6, 5]);
           ctx.beginPath();
           ctx.arc(z.x, z.y, z.r - 3, 0, Math.PI * 2);
@@ -1365,8 +1387,12 @@
           ctx.setLineDash([]);
 
           // Branching jagged ice fracture cracks inside each zone
-          ctx.strokeStyle = playerInside ? "rgba(254, 205, 211, 0.72)" : "rgba(224, 242, 254, 0.48)";
-          ctx.lineWidth = 1.4;
+          ctx.strokeStyle = isActive
+            ? "rgba(254, 205, 211, 0.78)"
+            : isWarn
+              ? "rgba(254, 240, 138, 0.6)"
+              : "rgba(224, 242, 254, 0.28)";
+          ctx.lineWidth = isActive ? 1.8 : 1.2;
           const spokes = 5;
           for (let s = 0; s < spokes; s++) {
             const ang = (s * Math.PI * 2) / spokes + zi * 0.7;
@@ -1381,21 +1407,21 @@
             ctx.stroke();
           }
 
-          // Warning indicator badge when player approaches or stands inside
-          if (playerNear || playerInside) {
-            ctx.fillStyle = playerInside ? "rgba(159, 18, 57, 0.9)" : "rgba(15, 23, 42, 0.82)";
-            ctx.strokeStyle = playerInside ? "#fb7185" : "#fbbf24";
-            ctx.lineWidth = 1.4;
+          // Countdown / Active danger badge
+          if (isWarn || isActive) {
+            ctx.fillStyle = isActive ? "rgba(159, 18, 57, 0.92)" : "rgba(120, 53, 15, 0.9)";
+            ctx.strokeStyle = isActive ? "#fb7185" : "#fbbf24";
+            ctx.lineWidth = 1.5;
             ctx.beginPath();
-            ctx.roundRect(z.x - 10, z.y - 10, 20, 20, 4);
+            ctx.roundRect(z.x - 11, z.y - 11, 22, 22, 5);
             ctx.fill();
             ctx.stroke();
 
-            ctx.fillStyle = playerInside ? "#fff1f2" : "#fde68a";
+            ctx.fillStyle = isActive ? "#fff1f2" : "#fef3c7";
             ctx.font = "800 12px 'Segoe UI', system-ui, sans-serif";
             ctx.textAlign = "center";
             ctx.textBaseline = "middle";
-            ctx.fillText("!", z.x, z.y + 0.5);
+            ctx.fillText(isActive ? "!" : String(fs.countdown), z.x, z.y + 0.5);
           }
         }
 
