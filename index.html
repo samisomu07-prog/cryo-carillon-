@@ -407,7 +407,8 @@
       const FRACTURE_CYCLE = 10.0; // 4s safe, 2.5s warning countdown, 3.5s active
 
       function getFractureState(z, time) {
-        const speed = (typeof state !== "undefined" && state && state.wave >= 2) ? 1.35 : 1.0;
+        const lvl = (typeof state !== "undefined" && state) ? state.wave : 1;
+        const speed = lvl >= 3 ? 1.7 : lvl >= 2 ? 1.35 : 1.0;
         const t = (time * speed + z.phaseOffset) % FRACTURE_CYCLE;
         if (t < 4.0) return { phase: "safe", countdown: 0 };
         if (t < 6.5) return { phase: "warning", countdown: Math.ceil((6.5 - t) / speed) };
@@ -1093,7 +1094,10 @@
             state.chordIndex = (state.chordIndex + 1) % CHORD_PROGRESSIONS.length;
             state.targetChord = [...CHORD_PROGRESSIONS[state.chordIndex]];
             state.chordProgress = [];
-            if (state.chordsCompleted > 0 && state.chordsCompleted % 2 === 0) {
+            const needed = state.wave >= 3 ? 3 : 2;
+            state.chordsCompletedInLevel = (state.chordsCompletedInLevel || 0) + 1;
+            if (state.chordsCompletedInLevel >= needed) {
+              state.chordsCompletedInLevel = 0;
               setMode(GAME_MODE.LEVEL_COMPLETE);
             }
           } else {
@@ -2441,9 +2445,13 @@
         ctx.font = "600 10px 'Segoe UI', system-ui, sans-serif";
         ctx.textAlign = "center";
         ctx.textBaseline = "bottom";
-        const chordHeader = state.wave >= 2
-          ? `DUAL-TARGET ${((state.chordsCompleted % 2) + 1)}/2`
-          : `TARGET CHORD (${state.chordsCompleted})`;
+        const needed = state.wave >= 3 ? 3 : 2;
+        const curStep = (state.chordsCompletedInLevel || 0) + 1;
+        const chordHeader = state.wave >= 3
+          ? `TRIPLE-TARGET ${curStep}/${needed}`
+          : state.wave >= 2
+            ? `DUAL-TARGET ${curStep}/${needed}`
+            : `TARGET CHORD (${state.chordsCompleted})`;
         ctx.fillText(chordHeader, CENTER_X, 17);
 
         state.targetChord.forEach((lbl, idx) => {
