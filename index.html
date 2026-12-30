@@ -1255,19 +1255,21 @@
           if (state.screenFlash.alpha <= 0) state.screenFlash = null;
         }
 
-        // Check if standing in an ACTIVE frost fracture zone
+        // Check if standing in an ACTIVE frost fracture zone (Level 2+ only; Level 1 is safe training vault)
         let inFracture = false;
         let anyWarn = false;
-        for (const z of FROST_FRACTURES) {
-          const fs = getFractureState(z, state.time);
-          if (fs.phase === "warning") anyWarn = true;
-          if (fs.phase === "active" && dist(p.x, p.y, z.x, z.y) < z.r + PLAYER_RADIUS * 0.4) {
-            inFracture = true;
+        if (state.wave >= 2) {
+          for (const z of FROST_FRACTURES) {
+            const fs = getFractureState(z, state.time);
+            if (fs.phase === "warning") anyWarn = true;
+            if (fs.phase === "active" && dist(p.x, p.y, z.x, z.y) < z.r + PLAYER_RADIUS * 0.4) {
+              inFracture = true;
+            }
           }
-        }
-        if (anyWarn && state.time - state.lastWarnBeep > 1.8) {
-          state.lastWarnBeep = state.time;
-          audio.playFractureWarning();
+          if (anyWarn && state.time - state.lastWarnBeep > 1.8) {
+            state.lastWarnBeep = state.time;
+            audio.playFractureWarning();
+          }
         }
         state.inFracture = inFracture;
         const moveSpeed = inFracture ? PLAYER_SPEED * 0.58 : PLAYER_SPEED;
@@ -1504,9 +1506,10 @@
         ctx.fillStyle = sheen;
         ctx.fillRect(innerLeft, innerTop, innerRight - innerLeft, innerBottom - innerTop);
 
-        // Cycling frost fracture hazard zones with countdown warning indicators
+        // Cycling frost fracture hazard zones (active from Level 2+; Level 1 is the safe training vault)
         const fPulse = 0.5 + 0.5 * Math.sin(state.time * 6.0);
         for (let zi = 0; zi < FROST_FRACTURES.length; zi++) {
+          if (state.wave < 2) break;
           const z = FROST_FRACTURES[zi];
           const fs = getFractureState(z, state.time);
           const isActive = fs.phase === "active";
@@ -2373,23 +2376,46 @@
         ctx.fillText(`MOVES: ${state.moves} / ${state.maxMoves}`, barX, barY + barH + 7);
 
         // Live Frost Fracture status indicator
-        let fStatus = "SAFE";
+        let fStatus = state.wave < 2 ? "TRAINING (SAFE)" : "SAFE";
         let fColor = "#6ee7b7";
-        for (const z of FROST_FRACTURES) {
-          const fs = getFractureState(z, state.time);
-          if (fs.phase === "active") {
-            fStatus = "ACTIVE";
-            fColor = "#fb7185";
-            break;
-          }
-          if (fs.phase === "warning") {
-            fStatus = "WARNING";
-            fColor = "#fbbf24";
+        if (state.wave >= 2) {
+          for (const z of FROST_FRACTURES) {
+            const fs = getFractureState(z, state.time);
+            if (fs.phase === "active") {
+              fStatus = "ACTIVE";
+              fColor = "#fb7185";
+              break;
+            }
+            if (fs.phase === "warning") {
+              fStatus = "WARNING";
+              fColor = "#fbbf24";
+            }
           }
         }
         ctx.font = "700 11px 'Segoe UI', system-ui, sans-serif";
         ctx.fillStyle = fColor;
         ctx.fillText(`FRACTURES: ${fStatus}`, barX, barY + barH + 25);
+
+        // Level 1 Frozen Training Vault contextual tutorial prompt
+        if (state.wave === 1 && state.mode === GAME_MODE.PLAYING) {
+          const nextNote = state.targetChord[state.chordProgress.length] || "";
+          const tip = state.chordsCompleted === 0 && state.chordProgress.length === 0
+            ? `TRAINING VAULT: Move to a bell (WASD) · Tune with Q/T · Ring "${nextNote}" with E/Space`
+            : `CHORD ${state.chordsCompleted + 1}/2: Strike "${nextNote}" next (Q/T to tune, E to ring)`;
+          ctx.fillStyle = "rgba(9, 20, 38, 0.86)";
+          ctx.strokeStyle = "rgba(125, 211, 252, 0.45)";
+          ctx.lineWidth = 1.2;
+          ctx.beginPath();
+          ctx.roundRect(CENTER_X - 270, LOGICAL_HEIGHT - 54, 540, 28, 8);
+          ctx.fill();
+          ctx.stroke();
+
+          ctx.fillStyle = "#e0f2fe";
+          ctx.font = "600 11px 'Segoe UI', system-ui, sans-serif";
+          ctx.textAlign = "center";
+          ctx.textBaseline = "middle";
+          ctx.fillText(tip, CENTER_X, LOGICAL_HEIGHT - 40);
+        }
 
         // Score & combo (top-right)
         ctx.textAlign = "right";
