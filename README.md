@@ -5,7 +5,7 @@ A single-file 2D survival-puzzle game built with **HTML5 Canvas**, **CSS**, and 
 ## Play the Game
 
 - **Local Play:** Open [`index.html`](./index.html) directly in any modern browser (Chrome, Edge, Firefox, Safari).
-- **Live Link:** `https://<your-username>.github.io/<your-repo>/` *(replace with your hosted URL after enabling GitHub Pages)*
+- **Live Link:** ` https://samisomu07-prog.github.io/cryo-carillon-/
 
 ## Features
 
