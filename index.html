@@ -1102,9 +1102,13 @@
             break;
           }
         }
-        const moveSpeed = inFracture ? PLAYER_SPEED * 0.62 : PLAYER_SPEED;
+        state.inFracture = inFracture;
+        const moveSpeed = inFracture ? PLAYER_SPEED * 0.58 : PLAYER_SPEED;
         if (inFracture) {
-          state.warmth = Math.max(0, state.warmth - 4.5 * dt);
+          state.warmth = Math.max(0, state.warmth - 6.0 * dt);
+          if (Math.random() < 0.25) {
+            spawnParticles(p.x, p.y + 8, "#bae6fd", 1, 20, 55);
+          }
         }
 
         p.vx = moveX * moveSpeed;
@@ -1333,24 +1337,66 @@
         ctx.fillStyle = sheen;
         ctx.fillRect(innerLeft, innerTop, innerRight - innerLeft, innerBottom - innerTop);
 
-        // Frost fracture hazard zones
-        for (const z of FROST_FRACTURES) {
+        // Frost fracture hazard zones with branching cracks & warning indicators
+        const fPulse = 0.5 + 0.5 * Math.sin(state.time * 5.2);
+        for (let zi = 0; zi < FROST_FRACTURES.length; zi++) {
+          const z = FROST_FRACTURES[zi];
+          const playerNear = dist(state.player.x, state.player.y, z.x, z.y) < z.r + 48;
+          const playerInside = dist(state.player.x, state.player.y, z.x, z.y) < z.r + PLAYER_RADIUS * 0.4;
+
           const fg = ctx.createRadialGradient(z.x, z.y, 4, z.x, z.y, z.r);
-          fg.addColorStop(0, "rgba(56, 189, 248, 0.22)");
-          fg.addColorStop(0.7, "rgba(14, 116, 144, 0.14)");
+          fg.addColorStop(0, playerInside ? "rgba(251, 113, 133, 0.34)" : "rgba(56, 189, 248, 0.28)");
+          fg.addColorStop(0.7, playerInside ? "rgba(225, 29, 72, 0.16)" : "rgba(14, 116, 144, 0.16)");
           fg.addColorStop(1, "rgba(14, 116, 144, 0)");
           ctx.fillStyle = fg;
           ctx.beginPath();
           ctx.arc(z.x, z.y, z.r, 0, Math.PI * 2);
           ctx.fill();
 
-          ctx.strokeStyle = "rgba(125, 211, 252, 0.28)";
-          ctx.lineWidth = 1.2;
-          ctx.setLineDash([5, 5]);
+          // Dashed warning perimeter ring
+          ctx.strokeStyle = playerInside
+            ? `rgba(251, 113, 133, ${0.65 + fPulse * 0.3})`
+            : `rgba(125, 211, 252, ${0.32 + fPulse * 0.18})`;
+          ctx.lineWidth = playerInside ? 2.2 : 1.4;
+          ctx.setLineDash([6, 5]);
           ctx.beginPath();
           ctx.arc(z.x, z.y, z.r - 3, 0, Math.PI * 2);
           ctx.stroke();
           ctx.setLineDash([]);
+
+          // Branching jagged ice fracture cracks inside each zone
+          ctx.strokeStyle = playerInside ? "rgba(254, 205, 211, 0.72)" : "rgba(224, 242, 254, 0.48)";
+          ctx.lineWidth = 1.4;
+          const spokes = 5;
+          for (let s = 0; s < spokes; s++) {
+            const ang = (s * Math.PI * 2) / spokes + zi * 0.7;
+            const mx = z.x + Math.cos(ang + 0.15) * (z.r * 0.45);
+            const my = z.y + Math.sin(ang + 0.15) * (z.r * 0.45);
+            const ex = z.x + Math.cos(ang - 0.1) * (z.r * 0.86);
+            const ey = z.y + Math.sin(ang - 0.1) * (z.r * 0.86);
+            ctx.beginPath();
+            ctx.moveTo(z.x, z.y);
+            ctx.lineTo(mx, my);
+            ctx.lineTo(ex, ey);
+            ctx.stroke();
+          }
+
+          // Warning indicator badge when player approaches or stands inside
+          if (playerNear || playerInside) {
+            ctx.fillStyle = playerInside ? "rgba(159, 18, 57, 0.9)" : "rgba(15, 23, 42, 0.82)";
+            ctx.strokeStyle = playerInside ? "#fb7185" : "#fbbf24";
+            ctx.lineWidth = 1.4;
+            ctx.beginPath();
+            ctx.roundRect(z.x - 10, z.y - 10, 20, 20, 4);
+            ctx.fill();
+            ctx.stroke();
+
+            ctx.fillStyle = playerInside ? "#fff1f2" : "#fde68a";
+            ctx.font = "800 12px 'Segoe UI', system-ui, sans-serif";
+            ctx.textAlign = "center";
+            ctx.textBaseline = "middle";
+            ctx.fillText("!", z.x, z.y + 0.5);
+          }
         }
 
         // Recessed hairline ice cracks
