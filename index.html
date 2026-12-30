@@ -226,6 +226,37 @@
       pointer-events: none;
       z-index: 4;
     }
+
+    .hud-controls {
+      position: absolute;
+      left: 14px;
+      bottom: 10px;
+      display: flex;
+      gap: 8px;
+      z-index: 6;
+    }
+
+    .hud-btn {
+      appearance: none;
+      padding: 5px 11px;
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      border-radius: 999px;
+      background: rgba(9, 20, 38, 0.78);
+      border: 1px solid rgba(99, 197, 234, 0.34);
+      color: #c8f1ff;
+      box-shadow: none;
+      cursor: pointer;
+    }
+
+    .hud-btn:hover {
+      background: rgba(16, 44, 76, 0.92);
+      border-color: rgba(125, 211, 252, 0.65);
+      transform: none;
+      box-shadow: 0 0 12px rgba(56, 189, 248, 0.25);
+    }
   </style>
 </head>
 <body>
@@ -288,6 +319,12 @@
         <div class="btn-row">
           <button id="retryBtn" type="button">Ring Again</button>
         </div>
+      </div>
+
+      <div class="hud-controls" id="hudControls">
+        <button class="hud-btn" id="hudPauseBtn" type="button">Pause</button>
+        <button class="hud-btn" id="hudRestartBtn" type="button">Restart</button>
+        <button class="hud-btn" id="hudMuteBtn" type="button">Sound: On</button>
       </div>
 
       <div class="corner-hint" id="cornerHint">M: Audio · P: Pause</div>
@@ -596,6 +633,9 @@
         finalBest: document.getElementById("finalBest"),
         finalTime: document.getElementById("finalTime"),
         finalWave: document.getElementById("finalWave"),
+        hudPauseBtn: document.getElementById("hudPauseBtn"),
+        hudRestartBtn: document.getElementById("hudRestartBtn"),
+        hudMuteBtn: document.getElementById("hudMuteBtn"),
         cornerHint: document.getElementById("cornerHint")
       };
 
@@ -2264,6 +2304,25 @@
         ctx.fillStyle = state.moves <= 3 ? "#fb7185" : state.moves <= 6 ? "#fbbf24" : "#bae6fd";
         ctx.fillText(`MOVES: ${state.moves} / ${state.maxMoves}`, barX, barY + barH + 7);
 
+        // Live Frost Fracture status indicator
+        let fStatus = "SAFE";
+        let fColor = "#6ee7b7";
+        for (const z of FROST_FRACTURES) {
+          const fs = getFractureState(z, state.time);
+          if (fs.phase === "active") {
+            fStatus = "ACTIVE";
+            fColor = "#fb7185";
+            break;
+          }
+          if (fs.phase === "warning") {
+            fStatus = "WARNING";
+            fColor = "#fbbf24";
+          }
+        }
+        ctx.font = "700 11px 'Segoe UI', system-ui, sans-serif";
+        ctx.fillStyle = fColor;
+        ctx.fillText(`FRACTURES: ${fStatus}`, barX, barY + barH + 25);
+
         // Score & combo (top-right)
         ctx.textAlign = "right";
         ctx.textBaseline = "top";
@@ -2401,6 +2460,19 @@
         ui.resumeBtn.addEventListener("click", () => setMode(GAME_MODE.PLAYING));
         ui.restartFromPauseBtn.addEventListener("click", startGame);
         ui.retryBtn.addEventListener("click", startGame);
+        ui.hudPauseBtn.addEventListener("click", () => {
+          if (state.mode === GAME_MODE.PLAYING) {
+            setMode(GAME_MODE.PAUSED);
+          } else if (state.mode === GAME_MODE.PAUSED) {
+            setMode(GAME_MODE.PLAYING);
+          }
+        });
+        ui.hudRestartBtn.addEventListener("click", startGame);
+        ui.hudMuteBtn.addEventListener("click", () => {
+          const muted = audio.toggleMute();
+          ui.hudMuteBtn.textContent = muted ? "Sound: Off" : "Sound: On";
+          ui.cornerHint.textContent = muted ? "M: Audio Off · P: Pause" : "M: Audio · P: Pause";
+        });
 
         setMode(GAME_MODE.TITLE);
         requestAnimationFrame(gameLoop);
