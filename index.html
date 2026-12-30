@@ -407,9 +407,10 @@
       const FRACTURE_CYCLE = 10.0; // 4s safe, 2.5s warning countdown, 3.5s active
 
       function getFractureState(z, time) {
-        const t = (time + z.phaseOffset) % FRACTURE_CYCLE;
+        const speed = (typeof state !== "undefined" && state && state.wave >= 2) ? 1.35 : 1.0;
+        const t = (time * speed + z.phaseOffset) % FRACTURE_CYCLE;
         if (t < 4.0) return { phase: "safe", countdown: 0 };
-        if (t < 6.5) return { phase: "warning", countdown: Math.ceil(6.5 - t) };
+        if (t < 6.5) return { phase: "warning", countdown: Math.ceil((6.5 - t) / speed) };
         return { phase: "active", countdown: 0 };
       }
       const STORAGE_KEY_BEST = "cryo_carillon_best_score_v1";
@@ -948,7 +949,8 @@
       function advanceNextLevel() {
         audio.unlock();
         state.wave += 1;
-        state.moves = INITIAL_MOVES;
+        state.maxMoves = Math.max(12, INITIAL_MOVES - (state.wave - 1) * 4);
+        state.moves = state.maxMoves;
         state.warmth = state.maxWarmth;
         state.enemies = [];
         state.waves = [];
@@ -2439,7 +2441,10 @@
         ctx.font = "600 10px 'Segoe UI', system-ui, sans-serif";
         ctx.textAlign = "center";
         ctx.textBaseline = "bottom";
-        ctx.fillText(`TARGET CHORD (${state.chordsCompleted})`, CENTER_X, 17);
+        const chordHeader = state.wave >= 2
+          ? `DUAL-TARGET ${((state.chordsCompleted % 2) + 1)}/2`
+          : `TARGET CHORD (${state.chordsCompleted})`;
+        ctx.fillText(chordHeader, CENTER_X, 17);
 
         state.targetChord.forEach((lbl, idx) => {
           const sx = startX + idx * (slotW + slotGap);
