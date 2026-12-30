@@ -541,6 +541,40 @@
             osc.start(now);
             osc.stop(now + 0.3);
           });
+        },
+
+        playGateUnlock() {
+          if (this.muted || !this.ctx) return;
+          const now = this.ctx.currentTime;
+          [392.0, 523.25, 659.25].forEach((f, i) => {
+            const osc = this.ctx.createOscillator();
+            const gain = this.ctx.createGain();
+            osc.type = "sine";
+            osc.frequency.setValueAtTime(f, now + i * 0.06);
+            gain.gain.setValueAtTime(0.0001, now + i * 0.06);
+            gain.gain.exponentialRampToValueAtTime(0.09, now + i * 0.06 + 0.02);
+            gain.gain.exponentialRampToValueAtTime(0.0001, now + i * 0.06 + 0.55);
+            osc.connect(gain);
+            gain.connect(this.ctx.destination);
+            osc.start(now + i * 0.06);
+            osc.stop(now + i * 0.06 + 0.6);
+          });
+        },
+
+        playFractureWarning() {
+          if (this.muted || !this.ctx) return;
+          const now = this.ctx.currentTime;
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = "triangle";
+          osc.frequency.setValueAtTime(980, now);
+          osc.frequency.exponentialRampToValueAtTime(420, now + 0.07);
+          gain.gain.setValueAtTime(0.04, now);
+          gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.08);
+          osc.connect(gain);
+          gain.connect(this.ctx.destination);
+          osc.start(now);
+          osc.stop(now + 0.09);
         }
       };
 
@@ -684,6 +718,9 @@
           gatesOpen: false,
           gateOpenAmount: 0,
           gateOpenTimer: 0,
+          screenFlash: null,
+          lastWarnBeep: 0,
+          inFracture: false,
           spawnTimer: 0.9,
           shakeTime: 0,
           shakeMag: 0,
@@ -930,8 +967,10 @@
             state.warmth = clamp(state.warmth + 20, 0, state.maxWarmth);
             state.moves = Math.min(state.maxMoves, state.moves + CHORD_MOVE_REFUND);
             state.chordFeedback = { text: `HARMONIC CHORD! +${CHORD_MOVE_REFUND} MOVES`, color: "#6ee7b7", timer: 2.4 };
+            state.screenFlash = { color: "110, 231, 183", alpha: 0.42 };
             state.gatesOpen = true;
             state.gateOpenTimer = 10.0;
+            audio.playGateUnlock();
             state.waves.push({
               x: CENTER_X,
               y: CENTER_Y,
@@ -953,6 +992,7 @@
         } else {
           state.chordProgress = [];
           state.chordFeedback = { text: `WRONG NOTE (${bell.label}) — RESET`, color: "#fb7185", timer: 1.4 };
+          state.screenFlash = { color: "251, 113, 133", alpha: 0.38 };
           addShake(0.16, 4);
           audio.playChordFail();
         }
@@ -1102,14 +1142,24 @@
           }
         }
 
+        if (state.screenFlash) {
+          state.screenFlash.alpha -= dt * 1.4;
+          if (state.screenFlash.alpha <= 0) state.screenFlash = null;
+        }
+
         // Check if standing in an ACTIVE frost fracture zone
         let inFracture = false;
+        let anyWarn = false;
         for (const z of FROST_FRACTURES) {
           const fs = getFractureState(z, state.time);
+          if (fs.phase === "warning") anyWarn = true;
           if (fs.phase === "active" && dist(p.x, p.y, z.x, z.y) < z.r + PLAYER_RADIUS * 0.4) {
             inFracture = true;
-            break;
           }
+        }
+        if (anyWarn && state.time - state.lastWarnBeep > 1.8) {
+          state.lastWarnBeep = state.time;
+          audio.playFractureWarning();
         }
         state.inFracture = inFracture;
         const moveSpeed = inFracture ? PLAYER_SPEED * 0.58 : PLAYER_SPEED;
@@ -2270,6 +2320,32 @@
         ctx.restore();
       }
 
+      function drawScreenFeedback() {
+        if (state.mode !== GAME_MODE.PLAYING) return;
+
+        // Brief flash on chord match or wrong note
+        if (state.screenFlash && state.screenFlash.alpha > 0.01) {
+          ctx.save();
+          ctx.strokeStyle = `rgba(${state.screenFlash.color}, ${state.screenFlash.alpha})`;
+          ctx.lineWidth = 18;
+          ctx.strokeRect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
+          ctx.restore();
+        }
+
+        // Pulsing danger border for low move budget or active frost fracture
+        const lowMoves = state.moves <= 4;
+        if (state.inFracture || lowMoves) {
+          const p = 0.5 + 0.5 * Math.sin(state.time * 7);
+          const color = state.inFracture ? "251, 113, 133" : "251, 191, 36";
+          const alpha = (state.inFracture ? 0.35 : 0.18) + p * 0.18;
+          ctx.save();
+          ctx.strokeStyle = `rgba(${color}, ${alpha})`;
+          ctx.lineWidth = state.inFracture ? 16 : 10;
+          ctx.strokeRect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
+          ctx.restore();
+        }
+      }
+
       function render() {
         ctx.save();
 
@@ -2292,6 +2368,7 @@
 
         ctx.restore();
 
+        drawScreenFeedback();
         drawHUD();
       }
 
