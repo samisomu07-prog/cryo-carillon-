@@ -321,6 +321,13 @@
       const BELL_NOTES = BELL_DEFS.map((b) => b.freq);
       const BELL_LABELS = BELL_DEFS.map((b) => b.label);
       const BELL_COOLDOWN = 2.6;
+      const CHORD_PROGRESSIONS = [
+        ["C", "E", "G"],
+        ["D", "G", "A"],
+        ["E", "G", "C'"],
+        ["C", "D", "A"],
+        ["G", "A", "C'"]
+      ];
 
       const PLAYER_SPEED = 248;
       const PLAYER_RADIUS = 14;
@@ -498,6 +505,32 @@
           gain.connect(this.ctx.destination);
           osc.start(now);
           osc.stop(now + 0.25);
+        },
+
+        playChordSuccess(noteLabels) {
+          if (this.muted || !this.ctx) return;
+          noteLabels.forEach((lbl, idx) => {
+            const def = BELL_DEFS.find((b) => b.label === lbl);
+            if (!def) return;
+            setTimeout(() => this.playBell(def.freq, 0.75), idx * 90);
+          });
+        },
+
+        playChordFail() {
+          if (this.muted || !this.ctx) return;
+          const now = this.ctx.currentTime;
+          [185, 196].forEach((f) => {
+            const osc = this.ctx.createOscillator();
+            const gain = this.ctx.createGain();
+            osc.type = "sawtooth";
+            osc.frequency.setValueAtTime(f, now);
+            gain.gain.setValueAtTime(0.06, now);
+            gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.28);
+            osc.connect(gain);
+            gain.connect(this.ctx.destination);
+            osc.start(now);
+            osc.stop(now + 0.3);
+          });
         }
       };
 
@@ -624,6 +657,11 @@
           combo: 0,
           comboTimer: 0,
           lastBellIndex: -1,
+          chordIndex: 0,
+          targetChord: [...CHORD_PROGRESSIONS[0]],
+          chordProgress: [],
+          chordFeedback: null,
+          chordsCompleted: 0,
           spawnTimer: 0.9,
           shakeTime: 0,
           shakeMag: 0,
@@ -855,6 +893,41 @@
         addShake(0.14, 4.5);
         audio.playBell(bell.freq, 0.95);
         spawnParticles(bell.x, bell.y, bell.color, 18, 60, 190);
+
+        // Harmonic Chord Sequence Check
+        const expected = state.targetChord[state.chordProgress.length];
+        if (bell.label === expected) {
+          state.chordProgress.push(bell.label);
+          if (state.chordProgress.length === state.targetChord.length) {
+            const completed = [...state.targetChord];
+            state.chordsCompleted += 1;
+            state.score += 150;
+            state.warmth = clamp(state.warmth + 20, 0, state.maxWarmth);
+            state.chordFeedback = { text: `HARMONIC CHORD! +150`, color: "#6ee7b7", timer: 2.0 };
+            state.waves.push({
+              x: CENTER_X,
+              y: CENTER_Y,
+              r: 20,
+              maxR: 460,
+              speed: 440,
+              color: "#6ee7b7",
+              power: 3,
+              hitIds: new Set()
+            });
+            audio.playChordSuccess(completed);
+            spawnParticles(CENTER_X, CENTER_Y, "#6ee7b7", 28, 90, 260);
+            state.chordIndex = (state.chordIndex + 1) % CHORD_PROGRESSIONS.length;
+            state.targetChord = [...CHORD_PROGRESSIONS[state.chordIndex]];
+            state.chordProgress = [];
+          } else {
+            state.chordFeedback = { text: `GOOD: ${bell.label}`, color: "#7dd3fc", timer: 0.9 };
+          }
+        } else {
+          state.chordProgress = [];
+          state.chordFeedback = { text: `WRONG NOTE (${bell.label}) — RESET`, color: "#fb7185", timer: 1.4 };
+          addShake(0.16, 4);
+          audio.playChordFail();
+        }
       }
 
       let nextEnemyId = 1;
@@ -936,6 +1009,13 @@
           if (state.comboTimer <= 0) {
             state.combo = 0;
             state.lastBellIndex = -1;
+          }
+        }
+
+        if (state.chordFeedback) {
+          state.chordFeedback.timer -= dt;
+          if (state.chordFeedback.timer <= 0) {
+            state.chordFeedback = null;
           }
         }
 
@@ -2001,6 +2081,48 @@
         ctx.font = "600 12px 'Segoe UI', system-ui, sans-serif";
         const comboText = state.combo > 1 ? ` · COMBO x${state.combo}` : "";
         ctx.fillText(`WAVE ${state.wave} · ${formatTime(state.elapsed)}${comboText}`, LOGICAL_WIDTH - 24, 48);
+
+        // Harmonic Target Chord Display (top-center)
+        const slotW = 36;
+        const slotGap = 10;
+        const totalW = state.targetChord.length * slotW + (state.targetChord.length - 1) * slotGap;
+        const startX = CENTER_X - totalW / 2;
+
+        ctx.fillStyle = "rgba(186, 230, 253, 0.72)";
+        ctx.font = "600 10px 'Segoe UI', system-ui, sans-serif";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "bottom";
+        ctx.fillText(`TARGET CHORD (${state.chordsCompleted})`, CENTER_X, 17);
+
+        state.targetChord.forEach((lbl, idx) => {
+          const sx = startX + idx * (slotW + slotGap);
+          const done = idx < state.chordProgress.length;
+          const isNext = idx === state.chordProgress.length;
+
+          ctx.fillStyle = done ? "rgba(6, 78, 59, 0.9)" : "rgba(9, 20, 38, 0.86)";
+          ctx.strokeStyle = done ? "#6ee7b7" : isNext ? "#fbbf24" : "rgba(125, 211, 252, 0.35)";
+          ctx.lineWidth = isNext ? 2.2 : 1.4;
+          ctx.beginPath();
+          ctx.roundRect(sx, 20, slotW, 24, 6);
+          ctx.fill();
+          ctx.stroke();
+
+          ctx.fillStyle = done ? "#d1fae5" : "#f8fafc";
+          ctx.font = "700 12px 'Segoe UI', system-ui, sans-serif";
+          ctx.textBaseline = "middle";
+          ctx.fillText(lbl, sx + slotW / 2, 32);
+        });
+
+        // Floating chord feedback banner
+        if (state.chordFeedback) {
+          ctx.globalAlpha = clamp(state.chordFeedback.timer, 0, 1);
+          ctx.fillStyle = state.chordFeedback.color;
+          ctx.font = "700 13px 'Segoe UI', system-ui, sans-serif";
+          ctx.textAlign = "center";
+          ctx.textBaseline = "top";
+          ctx.fillText(state.chordFeedback.text, CENTER_X, 50);
+          ctx.globalAlpha = 1;
+        }
         ctx.restore();
       }
 
