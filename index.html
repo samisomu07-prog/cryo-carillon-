@@ -309,8 +309,16 @@
       const BELL_COUNT = 6;
       const BELL_ORBIT_RADIUS = 186;
       const BELL_RADIUS = 24;
-      const BELL_NOTES = [261.63, 293.66, 329.63, 392.0, 440.0, 523.25]; // C4 pentatonic + D4
-      const BELL_LABELS = ["C", "D", "E", "G", "A", "C'"];
+      const BELL_DEFS = [
+        { noteId: 1, label: "C",  freq: 261.63, color: "#38bdf8", glowRgb: "56, 189, 248" },
+        { noteId: 2, label: "D",  freq: 293.66, color: "#2dd4bf", glowRgb: "45, 212, 191" },
+        { noteId: 3, label: "E",  freq: 329.63, color: "#a78bfa", glowRgb: "167, 139, 250" },
+        { noteId: 4, label: "G",  freq: 392.00, color: "#fbbf24", glowRgb: "251, 191, 36" },
+        { noteId: 5, label: "A",  freq: 440.00, color: "#fb7185", glowRgb: "251, 113, 133" },
+        { noteId: 6, label: "C'", freq: 523.25, color: "#6ee7b7", glowRgb: "110, 231, 183" }
+      ];
+      const BELL_NOTES = BELL_DEFS.map((b) => b.freq);
+      const BELL_LABELS = BELL_DEFS.map((b) => b.label);
       const BELL_COOLDOWN = 2.6;
 
       const PLAYER_SPEED = 248;
@@ -542,14 +550,20 @@
       function createBells() {
         const bells = [];
         for (let i = 0; i < BELL_COUNT; i++) {
+          const def = BELL_DEFS[i];
           const angle = -Math.PI / 2 + (i * Math.PI * 2) / BELL_COUNT;
           bells.push({
             index: i,
+            noteId: def.noteId,
+            label: def.label,
+            freq: def.freq,
+            color: def.color,
+            glowRgb: def.glowRgb,
             x: CENTER_X + Math.cos(angle) * BELL_ORBIT_RADIUS,
             y: CENTER_Y + Math.sin(angle) * BELL_ORBIT_RADIUS,
             angle,
-            freq: BELL_NOTES[i],
-            label: BELL_LABELS[i],
+            ready: true,
+            ringCount: 0,
             cooldown: 0,
             glow: 0,
             swing: 0
@@ -767,6 +781,8 @@
 
       function ringBell(bell) {
         bell.cooldown = BELL_COOLDOWN;
+        bell.ready = false;
+        bell.ringCount += 1;
         bell.glow = 1.0;
         bell.swing = 1.0;
 
@@ -785,7 +801,7 @@
           r: 18,
           maxR: maxRadius,
           speed: 390,
-          color: "#67e8f9",
+          color: bell.color,
           power: 2,
           hitIds: new Set()
         });
@@ -794,7 +810,7 @@
         state.score += 15 * state.combo;
         addShake(0.14, 4.5);
         audio.playBell(bell.freq, 0.95);
-        spawnParticles(bell.x, bell.y, "#bae6fd", 18, 60, 190);
+        spawnParticles(bell.x, bell.y, bell.color, 18, 60, 190);
       }
 
       let nextEnemyId = 1;
@@ -983,6 +999,7 @@
         // Bells cooldown & sway
         for (const bell of state.bells) {
           bell.cooldown = Math.max(0, bell.cooldown - dt);
+          bell.ready = bell.cooldown <= 0;
           bell.glow = Math.max(0, bell.glow - dt * 1.1);
           bell.swing = Math.max(0, bell.swing - dt * 2.2);
         }
@@ -1514,18 +1531,19 @@
 
           // Highlight ring when player is in strike range
           if (inRange) {
-            ctx.strokeStyle = "rgba(251, 191, 36, 0.85)";
-            ctx.lineWidth = 2.5;
+            ctx.strokeStyle = bell.color;
+            ctx.lineWidth = 2.6;
             ctx.beginPath();
             ctx.arc(0, 0, BELL_RADIUS + 9 + Math.sin(state.time * 10) * 2, 0, Math.PI * 2);
             ctx.stroke();
           }
 
-          // Bell glow
-          if (bell.glow > 0.02) {
+          // Bell colored glow
+          if (bell.glow > 0.02 || ready) {
+            const strength = Math.max(bell.glow * 0.55, ready ? 0.16 : 0);
             const g = ctx.createRadialGradient(0, 0, 8, 0, 0, BELL_RADIUS + 26);
-            g.addColorStop(0, `rgba(103, 232, 249, ${bell.glow * 0.55})`);
-            g.addColorStop(1, "rgba(103, 232, 249, 0)");
+            g.addColorStop(0, `rgba(${bell.glowRgb}, ${strength})`);
+            g.addColorStop(1, `rgba(${bell.glowRgb}, 0)`);
             ctx.fillStyle = g;
             ctx.beginPath();
             ctx.arc(0, 0, BELL_RADIUS + 26, 0, Math.PI * 2);
@@ -1536,31 +1554,42 @@
           const rot = Math.sin(state.time * 28) * bell.swing * 0.18;
           ctx.rotate(rot);
 
-          // Bell housing
+          // Bell housing with unique tint
           ctx.fillStyle = ready ? "#133252" : "#0b1a2d";
-          ctx.strokeStyle = ready ? "#7dd3fc" : "rgba(125, 211, 252, 0.25)";
-          ctx.lineWidth = ready ? 2.5 : 1.5;
+          ctx.strokeStyle = ready ? bell.color : `rgba(${bell.glowRgb}, 0.25)`;
+          ctx.lineWidth = ready ? 2.8 : 1.5;
           ctx.beginPath();
           ctx.arc(0, 0, BELL_RADIUS, 0, Math.PI * 2);
           ctx.fill();
           ctx.stroke();
 
+          // Inner resonance ring
+          ctx.strokeStyle = ready ? `rgba(${bell.glowRgb}, 0.5)` : "rgba(148, 163, 184, 0.18)";
+          ctx.lineWidth = 1.4;
+          ctx.beginPath();
+          ctx.arc(0, 0, BELL_RADIUS - 6, 0, Math.PI * 2);
+          ctx.stroke();
+
           // Cooldown arc
           if (!ready) {
             const progress = 1 - bell.cooldown / BELL_COOLDOWN;
-            ctx.strokeStyle = "#38bdf8";
+            ctx.strokeStyle = bell.color;
             ctx.lineWidth = 3;
             ctx.beginPath();
             ctx.arc(0, 0, BELL_RADIUS + 4, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * progress);
             ctx.stroke();
           }
 
-          // Musical note label
-          ctx.fillStyle = ready ? "#e0f2fe" : "rgba(148, 163, 184, 0.5)";
+          // Musical note label & unique numeric note ID
+          ctx.fillStyle = ready ? "#f8fafc" : "rgba(148, 163, 184, 0.5)";
           ctx.font = "700 13px 'Segoe UI', system-ui, sans-serif";
           ctx.textAlign = "center";
           ctx.textBaseline = "middle";
-          ctx.fillText(bell.label, 0, 1);
+          ctx.fillText(bell.label, 0, -2);
+
+          ctx.fillStyle = ready ? bell.color : "rgba(148, 163, 184, 0.4)";
+          ctx.font = "700 9px 'Segoe UI', system-ui, sans-serif";
+          ctx.fillText(`#${bell.noteId}`, 0, 10);
 
           ctx.restore();
         }
