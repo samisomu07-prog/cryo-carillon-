@@ -1520,36 +1520,136 @@
 
       function drawPlayer() {
         const p = state.player;
+        const speed = Math.hypot(p.vx, p.vy);
+        const moving = speed > 10;
+        const walkCycle = moving ? Math.sin(state.time * 13) : 0;
+        const bob = moving ? Math.abs(Math.sin(state.time * 13)) * -1.8 : Math.sin(state.time * 2.5) * 0.6;
+        const facingLeft = Math.cos(p.facing) < -0.15;
+
         ctx.save();
         ctx.translate(p.x, p.y);
 
-        // Lantern glow
-        const aura = ctx.createRadialGradient(0, 0, 2, 0, 0, 40);
-        aura.addColorStop(0, p.hurtFlash > 0 ? "rgba(251, 113, 133, 0.55)" : "rgba(251, 191, 36, 0.35)");
+        // Warm lantern aura on the ice
+        const aura = ctx.createRadialGradient(0, 0, 2, 0, 0, 44);
+        aura.addColorStop(0, p.hurtFlash > 0 ? "rgba(251, 113, 133, 0.55)" : "rgba(251, 191, 36, 0.34)");
         aura.addColorStop(1, "rgba(0, 0, 0, 0)");
         ctx.fillStyle = aura;
         ctx.beginPath();
-        ctx.arc(0, 0, 40, 0, Math.PI * 2);
+        ctx.arc(0, 0, 44, 0, Math.PI * 2);
         ctx.fill();
 
-        // Cloak / body
-        ctx.rotate(p.facing);
-        ctx.fillStyle = p.hurtFlash > 0 ? "#fda4af" : "#f8fafc";
-        ctx.strokeStyle = "#fbbf24";
-        ctx.lineWidth = 2.5;
+        // Contact shadow
+        ctx.fillStyle = "rgba(2, 8, 18, 0.5)";
         ctx.beginPath();
-        ctx.arc(0, 0, PLAYER_RADIUS, 0, Math.PI * 2);
+        ctx.ellipse(0, 15, 12, 5, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Subtle bobbing for explorer sprite
+        ctx.translate(0, bob);
+
+        // Animated winter boots
+        ctx.fillStyle = "#1e293b";
+        ctx.beginPath();
+        ctx.ellipse(-4.5, 12 + walkCycle * 2.5, 4, 3.2, 0, 0, Math.PI * 2);
+        ctx.ellipse(4.5, 12 - walkCycle * 2.5, 4, 3.2, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Flowing amber scarf tail
+        const scarfDir = facingLeft ? 1 : -1;
+        const sway = Math.sin(state.time * 9) * (moving ? 3 : 1.2);
+        ctx.fillStyle = "#f59e0b";
+        ctx.beginPath();
+        ctx.moveTo(scarfDir * 4, -2);
+        ctx.quadraticCurveTo(scarfDir * 14, 1 + sway, scarfDir * 16, 7 + sway);
+        ctx.lineTo(scarfDir * 11, 9 + sway);
+        ctx.quadraticCurveTo(scarfDir * 8, 3 + sway * 0.5, scarfDir * 2, 1);
+        ctx.closePath();
+        ctx.fill();
+
+        // Explorer winter parka body
+        const bodyColor = p.hurtFlash > 0 ? "#fda4af" : "#1d4e78";
+        ctx.fillStyle = bodyColor;
+        ctx.strokeStyle = "#7dd3fc";
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.roundRect(-10, -4, 20, 16, 7);
         ctx.fill();
         ctx.stroke();
 
-        // Striker mallet pointer
+        // Parka center trim & belt
+        ctx.fillStyle = "#e0f2fe";
+        ctx.fillRect(-1.5, -2, 3, 13);
+        ctx.fillStyle = "#451a03";
+        ctx.fillRect(-10, 6, 20, 3);
+        ctx.fillStyle = "#fbbf24";
+        ctx.fillRect(-2.5, 5.5, 5, 4);
+
+        // Scarf collar
         ctx.fillStyle = "#fbbf24";
         ctx.beginPath();
-        ctx.moveTo(PLAYER_RADIUS + 8, 0);
-        ctx.lineTo(PLAYER_RADIUS - 3, -5);
-        ctx.lineTo(PLAYER_RADIUS - 3, 5);
-        ctx.closePath();
+        ctx.roundRect(-9, -6, 18, 5, 2.5);
         ctx.fill();
+
+        // Fur-trimmed parka hood
+        ctx.fillStyle = p.hurtFlash > 0 ? "#fb7185" : "#0f3557";
+        ctx.beginPath();
+        ctx.arc(0, -10, 11, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = "#f1f5f9";
+        ctx.beginPath();
+        ctx.arc(0, -10, 9.2, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Visible face
+        ctx.fillStyle = "#f6d5b8";
+        ctx.beginPath();
+        ctx.arc(0, -9.5, 7, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Rosy cheeks from the cold
+        ctx.fillStyle = "rgba(251, 113, 133, 0.35)";
+        ctx.beginPath();
+        ctx.ellipse(-4, -8, 1.8, 1.1, 0, 0, Math.PI * 2);
+        ctx.ellipse(4, -8, 1.8, 1.1, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Eyes looking slightly toward movement direction
+        const lookX = clamp(Math.cos(p.facing) * 1.4, -1.4, 1.4);
+        const lookY = clamp(Math.sin(p.facing) * 0.8, -0.8, 0.8);
+        ctx.fillStyle = "#0f172a";
+        ctx.beginPath();
+        ctx.arc(-2.6 + lookX, -9.8 + lookY, 1.25, 0, Math.PI * 2);
+        ctx.arc(2.6 + lookX, -9.8 + lookY, 1.25, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Explorer goggles resting on forehead
+        ctx.fillStyle = "#334155";
+        ctx.fillRect(-7.5, -16.5, 15, 3.2);
+        ctx.fillStyle = "#38bdf8";
+        ctx.strokeStyle = "#cbd5e1";
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.arc(-3.5, -15, 2.7, 0, Math.PI * 2);
+        ctx.arc(3.5, -15, 2.7, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        // Brass bell-striker mallet pointed toward facing direction
+        ctx.save();
+        ctx.rotate(p.facing);
+        ctx.strokeStyle = "#92400e";
+        ctx.lineWidth = 2.6;
+        ctx.beginPath();
+        ctx.moveTo(10, 4);
+        ctx.lineTo(19, 4);
+        ctx.stroke();
+
+        ctx.fillStyle = "#fbbf24";
+        ctx.beginPath();
+        ctx.arc(20, 4, 3.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
 
         ctx.restore();
       }
